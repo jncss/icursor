@@ -1,14 +1,25 @@
 # icursor
-Indexed cursor to search data or iterate, in an ordered manner, over slice/array of golang struct's. It allows
- multiple keys, indexed ascending or descending.
 
+[![Go Reference](https://pkg.go.dev/badge/github.com/jncss/icursor.svg)](https://pkg.go.dev/github.com/jncss/icursor)
+[![test](https://github.com/jncss/icursor/actions/workflows/test.yml/badge.svg)](https://github.com/jncss/icursor/actions/workflows/test.yml)
 
-## Install:
+Indexed cursor for Go: iterate in order over a slice or array of structs, and
+search it, by one or more fields, each ascending or descending. The original
+data is not modified or reordered.
+
+It has no dependencies outside the standard library.
+
+## Install
+
 ```
 go get github.com/jncss/icursor
 ```
-## Example:
-```golang
+
+Requires Go 1.21 or later.
+
+## Example
+
+```go
 package main
 
 import (
@@ -18,115 +29,96 @@ import (
 )
 
 type Customer struct {
-	ID    int
-	Name  string
-	Age   int
-	Phone string
-}
-
-var customers = []Customer{
-	{ID: 1, Name: "John", Age: 20, Phone: "12345678"},
-	{ID: 2, Name: "Peter", Age: 30, Phone: "12345679"},
-	{ID: 3, Name: "Mark", Age: 25, Phone: "12345670"},
-	{ID: 4, Name: "Paul", Age: 40, Phone: "12345671"},
-	{ID: 5, Name: "Simon", Age: 50, Phone: "12345672"},
-	{ID: 6, Name: "James", Age: 60, Phone: "12345673"},
-	{ID: 7, Name: "Luke", Age: 70, Phone: "12345674"},
-	{ID: 8, Name: "Judas", Age: 80, Phone: "12345675"},
-	{ID: 9, Name: "Thomas", Age: 90, Phone: "12345676"},
-	{ID: 10, Name: "Matthew", Age: 100, Phone: "12345677"},
-	{ID: 11, Name: "Andrew", Age: 11, Phone: "12345678"},
-	{ID: 12, Name: "Philip", Age: 12, Phone: "12345679"},
-	{ID: 13, Name: "Bartholomew", Age: 13, Phone: "12345670"},
-	{ID: 14, Name: "James", Age: 14, Phone: "12345671"},
-	{ID: 15, Name: "Simon", Age: 15, Phone: "12345672"},
-	{ID: 16, Name: "Thaddaeus", Age: 16, Phone: "12345673"},
+	ID   int
+	Name string
+	Age  int
 }
 
 func main() {
-	// Create a new icursor
-	// Sort by Name (ascending) and Age (descending)
-	ic := icursor.New(customers, "Name, Age-")
+	customers := []Customer{
+		{1, "John", 20},
+		{2, "Simon", 50},
+		{3, "James", 14},
+		{4, "Andrew", 11},
+		{5, "James", 60},
+		{6, "Simon", 15},
+	}
 
-	// Print all customers
-	ic.SeekBeforeFirst()
-	for ic.Next() != -1 {
-		c := customers[ic.Get()]
-		fmt.Printf("%d\t%-20s\t%d\t%s\n", c.ID, c.Name, c.Age, c.Phone)
+	// Sort by Name (ascending) and Age (descending)
+	c := icursor.New(customers, "Name, Age-")
+
+	// Print all the customers, in order
+	for i := c.First(); i != -1; i = c.Next() {
+		fmt.Println(customers[i].ID, customers[i].Name, customers[i].Age)
 	}
 
 	fmt.Println("----------")
 
-	// Search for key "James" age 14
-	if ic.Find([]any{"James", 14}) != -1 {
-		c := customers[ic.Get()]
-		fmt.Printf("%d\t%-20s\t%d\t%s\n", c.ID, c.Name, c.Age, c.Phone)
-	} else {
-		fmt.Println("Not found")
+	// Search for James, age 14
+	if i := c.Find([]any{"James", 14}); i != -1 {
+		fmt.Println("Found ID", customers[i].ID)
+	}
+
+	fmt.Println("----------")
+
+	// Print every James: the last keys can be left out of a search
+	for i := c.Find([]any{"James"}); i != -1 && customers[i].Name == "James"; i = c.Next() {
+		fmt.Println(customers[i].ID, customers[i].Name, customers[i].Age)
 	}
 }
 ```
-### Example output:
+
+Output:
+
 ```
-11      Andrew                  11      12345678
-13      Bartholomew             13      12345670
-6       James                   60      12345673
-14      James                   14      12345671
-1       John                    20      12345678
-8       Judas                   80      12345675
-7       Luke                    70      12345674
-3       Mark                    25      12345670
-10      Matthew                 100     12345677
-4       Paul                    40      12345671
-2       Peter                   30      12345679
-12      Philip                  12      12345679
-5       Simon                   50      12345672
-15      Simon                   15      12345672
-16      Thaddaeus               16      12345673
-9       Thomas                  90      12345676
+4 Andrew 11
+5 James 60
+3 James 14
+1 John 20
+2 Simon 50
+6 Simon 15
 ----------
-14      James                   14      12345671
+Found ID 3
+----------
+5 James 60
+3 James 14
 ```
 
-### API:
-```golang
-// New indexed cursor. "keys" are comma separated field names. 
-// If a key ends with a minus sign, it is a descending key.
-New(data any, keys string) *iCursor
+## Keys
 
-// Len returns the number of elements in the cursor
-(c *iCursor) Len() int
+`New` takes the key fields as a comma-separated list of names. A minus sign
+after a name sorts by that field in descending order. Elements with equal keys
+keep their original order.
 
-// Find returns the index of the first element that matches the key
-(c *iCursor) Find(key []any) int64
+Key fields must be exported and be integers, floats, strings, booleans or
+`time.Time`, or types defined from the basic ones, such as `type Status string`.
 
-// Next returns the next element in the cursor
-(c *iCursor) Next() int64
+`New` copies the key values. If the data changes, create a new cursor.
 
-// Prev returns the previous element in the cursor
-(c *iCursor) Prev() int64
+## API
 
-// First returns the first element in the cursor
-(c *iCursor) First() int64
+| Method | Moves the cursor to | Returns |
+| --- | --- | --- |
+| `First()`, `Last()` | the first or last element | data index |
+| `Next()`, `Prev()` | the next or previous element; does not move if there is none | data index |
+| `Get()` | does not move | data index |
+| `Find(key)`, `Seek(key)` | the first element that matches the key | data index |
+| `SeekBefore(key)` | the last element before the key; `Next()` then gives the first match, or what follows | position |
+| `SeekAfter(key)` | the first element after the key; `Prev()` then gives the last match, or what precedes | position |
+| `SeekBeforeFirst()` | before the first element | -1 |
+| `SeekAfterLast()` | after the last element | -1 |
+| `Len()` | does not move | number of elements |
 
-// Last returns the last element in the cursor
-(c *iCursor) Last() int64
+A *data index* is the index of the element in the original slice, or -1 if there
+is none. A *position* is the place of the element in the sorted order: -1 is
+before the first element and `Len()` is after the last. After `SeekBefore` or
+`SeekAfter`, use `Get()` to get the data index.
 
-// Get returns the current element in the cursor
-(c *iCursor) Get() int64
+A cursor is not safe for concurrent use.
 
-// SeekBefore returns the possition of the first element that is less than the key
-func (c *iCursor) SeekBefore(key []any) int64
+The full documentation is on
+[pkg.go.dev](https://pkg.go.dev/github.com/jncss/icursor).
 
-// SeekAfter returns the index of the first element that is greater than the key
-func (c *iCursor) SeekAfter(key []any) int64
+## License
 
-// SeekBeforeFirst sets the cursor before the first element
-func (c *iCursor) SeekBeforeFirst() int64
-
-// SeekAfterLast sets the cursor after the last element
-func (c *iCursor) SeekAfterLast() int64
-
-// Seek returns the index of the first element that matches the key
-func (c *iCursor) Seek(key []any) int64
-```
+[MIT](LICENSE)
